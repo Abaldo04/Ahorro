@@ -39,6 +39,7 @@ h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance;font-weight:600
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.wrap.wide{max-width:1100px}
 .num{font-family:var(--font-head);font-variant-numeric:tabular-nums}
 .lbl{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .muted{color:var(--muted)}
@@ -633,16 +634,26 @@ function vMas(){
 }
 
 /* ---------- Bolsa (widgets de TradingView; solo con internet) ---------- */
-const BOLSA_DEF={panel:'grafico',symbol:'BME:SAN',interval:'D',style:'1',hm:'SPX500',favs:['BME:SAN','BME:BBVA','BME:ITX','BME:IBE','NASDAQ:AAPL','FX:EURUSD']};
+const BOLSA_DEF={panel:'grafico',symbol:'BME:SAN',interval:'D',style:'1',hm:'SPX500',grp:'fav',favs:['BME:SAN','BME:BBVA','BME:ITX','BME:IBE','NASDAQ:AAPL','FX:EURUSD']};
 const BOLSA_PANELS=[['grafico','📈 Gráfico'],['mercados','🌍 Mercados'],['mapa','🟩 Mapa de calor'],['tecnico','🧭 Análisis técnico'],['ficha','🪪 Ficha del valor'],['noticias','📰 Noticias'],['calendario','📅 Calendario económico'],['buscador','🔎 Buscador de valores'],['divisas','💱 Divisas']];
-const BOLSA_SUGG=[['IBEX 35','BME_DLY:IBC'],['Santander','BME:SAN'],['BBVA','BME:BBVA'],['Inditex','BME:ITX'],['Iberdrola','BME:IBE'],['Telefónica','BME:TEF'],['S&P 500','SP:SPX'],['Nasdaq 100','NASDAQ:NDX'],['Apple','NASDAQ:AAPL'],['Euro/Dólar','FX:EURUSD'],['Bitcoin','BITSTAMP:BTCUSD'],['Oro','TVC:GOLD'],['Petróleo Brent','TVC:UKOIL']];
+const BOLSA_GROUPS=[
+ ['fav','⭐ Favoritos',null],
+ ['ibex','🇪🇸 IBEX 35',[['Santander','BME:SAN'],['BBVA','BME:BBVA'],['Inditex','BME:ITX'],['Iberdrola','BME:IBE'],['Telefónica','BME:TEF'],['Repsol','BME:REP'],['CaixaBank','BME:CABK'],['Sabadell','BME:SAB'],['Amadeus','BME:AMS'],['ACS','BME:ACS'],['Ferrovial','BME:FER'],['Aena','BME:AENA'],['Cellnex','BME:CLNX'],['IAG','BME:IAG'],['Endesa','BME:ELE'],['Grifols','BME:GRF'],['Mapfre','BME:MAP'],['Naturgy','BME:NTGY'],['Redeia','BME:RED'],['Enagás','BME:ENG'],['Acciona','BME:ANA'],['Bankinter','BME:BKT'],['Colonial','BME:COL'],['Fluidra','BME:FDR'],['Merlin','BME:MRL'],['Rovi','BME:ROVI'],['Solaria','BME:SLR'],['Acerinox','BME:ACX'],['Unicaja','BME:UNI']]],
+ ['idx','📊 Índices',[['IBEX 35','BME_DLY:IBC'],['S&P 500','SP:SPX'],['Nasdaq 100','NASDAQ:NDX'],['Dow Jones','DJ:DJI'],['DAX','XETR:DAX'],['CAC 40','EURONEXT:PX1'],['FTSE 100','TVC:UKX'],['Euro Stoxx 50','TVC:SX5E'],['Nikkei 225','TVC:NI225'],['Hang Seng','TVC:HSI']]],
+ ['usa','🇺🇸 EE. UU.',[['Apple','NASDAQ:AAPL'],['Microsoft','NASDAQ:MSFT'],['Nvidia','NASDAQ:NVDA'],['Amazon','NASDAQ:AMZN'],['Alphabet','NASDAQ:GOOGL'],['Meta','NASDAQ:META'],['Tesla','NASDAQ:TSLA'],['Berkshire','NYSE:BRK.B'],['JPMorgan','NYSE:JPM'],['Visa','NYSE:V'],['SPY (S&P 500)','AMEX:SPY'],['QQQ (Nasdaq)','NASDAQ:QQQ'],['VTI','AMEX:VTI']]],
+ ['eur','🇪🇺 Europa',[['SAP','XETR:SAP'],['ASML','EURONEXT:ASML'],['LVMH','EURONEXT:MC'],['Siemens','XETR:SIE'],['Nestlé','SIX:NESN'],['Shell','LSE:SHEL']]],
+ ['fx','💶 Monedas',[['EUR/USD','FX:EURUSD'],['EUR/GBP','FX:EURGBP'],['EUR/CHF','FX:EURCHF'],['USD/JPY','FX:USDJPY'],['GBP/USD','FX:GBPUSD'],['USD/CHF','FX:USDCHF']]],
+ ['cry','₿ Cripto',[['Bitcoin','BITSTAMP:BTCUSD'],['Ethereum','BITSTAMP:ETHUSD'],['Solana','COINBASE:SOLUSD'],['XRP','BITSTAMP:XRPUSD']]],
+ ['mat','🛢️ Materias primas',[['Oro','TVC:GOLD'],['Plata','TVC:SILVER'],['Brent','TVC:UKOIL'],['Petróleo WTI','TVC:USOIL'],['Gas natural','NYMEX:NG1!'],['Cobre','COMEX:HG1!']]]
+];
+const BOLSA_SUGG=BOLSA_GROUPS.flatMap(g=>g[2]||[]);
 function normBolsa(b){
   b=(b&&typeof b==='object')?b:{};
   const sym=x=>/^[A-Za-z0-9_.\-!&]{1,24}:[A-Za-z0-9_.\-!&]{1,24}$/.test(String(x||'').trim())?String(x).trim().toUpperCase():'';
   const favs=Array.isArray(b.favs)?[...new Set(b.favs.map(sym).filter(Boolean))].slice(0,30):BOLSA_DEF.favs;
   return{panel:BOLSA_PANELS.some(p=>p[0]===b.panel)?b.panel:BOLSA_DEF.panel,symbol:sym(b.symbol)||BOLSA_DEF.symbol,
     interval:['15','60','D','W','M'].includes(b.interval)?b.interval:'D',style:['1','2','3'].includes(b.style)?b.style:'1',
-    hm:['SPX500','NASDAQ100','DJDJI','AllUSA'].includes(b.hm)?b.hm:'SPX500',favs};
+    hm:['SPX500','NASDAQ100','DJDJI','AllUSA'].includes(b.hm)?b.hm:'SPX500',grp:BOLSA_GROUPS.some(g=>g[0]===b.grp)?b.grp:'fav',favs};
 }
 const bolsa=()=>{if(!S.bolsa)S.bolsa=normBolsa(null);return S.bolsa};
 function vBolsa(){
@@ -650,12 +661,17 @@ function vBolsa(){
   let h='<h1 style="font-size:22px">Bolsa</h1><section class="card"><span class="lbl">Qué quieres ver</span><div class="chips" role="group" aria-label="Panel">'+
     BOLSA_PANELS.map(([k,l])=>'<button type="button" class="chip" data-b="panel" data-k="'+k+'" aria-pressed="'+(B.panel===k)+'">'+l+'</button>').join('')+'</div></section>';
   if(sym){
-    h+='<section class="card"><span class="lbl">Valor o índice</span><div class="chips" role="group" aria-label="Favoritos">'+
-      B.favs.map(f=>'<button type="button" class="chip" data-b="sym" data-k="'+esc(f)+'" aria-pressed="'+(B.symbol===f)+'">'+esc(f.split(':')[1])+'</button>').join('')+'</div>'+
-      '<form id="bsForm" style="display:flex;gap:8px;margin-top:10px"><input id="bsSym" list="bsList" autocomplete="off" autocapitalize="characters" placeholder="Bolsa:SÍMBOLO, p. ej. BME:SAN" value="'+esc(B.symbol)+'" style="flex:1;min-width:0"><button class="btn primary sm">Ver</button></form>'+
+    const G=BOLSA_GROUPS.find(g=>g[0]===B.grp)||BOLSA_GROUPS[0];
+    const names=Object.fromEntries(BOLSA_SUGG.map(([n,v])=>[v,n]));
+    const items=G[0]==='fav'?B.favs.map(f=>[names[f]||f.split(':')[1],f]):G[2];
+    h+='<section class="card"><span class="lbl">Valor o índice</span><div class="chips" role="group" aria-label="Categorías">'+
+      BOLSA_GROUPS.map(g=>'<button type="button" class="chip" data-b="grp" data-k="'+g[0]+'" aria-pressed="'+(B.grp===g[0])+'">'+g[1]+'</button>').join('')+'</div>'+
+      '<div class="chips" style="margin-top:10px;max-height:190px;overflow:auto" role="group" aria-label="Valores">'+
+      (items.length?items.map(([n,v])=>'<button type="button" class="chip" data-b="sym" data-k="'+esc(v)+'" aria-pressed="'+(B.symbol===v)+'">'+(B.favs.includes(v)&&G[0]!=='fav'?'★ ':'')+esc(n)+'</button>').join(''):'<span class="muted">Aún no tienes favoritos: elige un valor y pulsa «Añadir a favoritos».</span>')+'</div>'+
+      '<form id="bsForm" style="display:flex;gap:8px;margin-top:10px"><input id="bsSym" list="bsList" autocomplete="off" autocapitalize="characters" placeholder="Otro: MERCADO:SÍMBOLO, p. ej. BME:SAN" value="'+esc(B.symbol)+'" style="flex:1;min-width:0"><button class="btn primary sm">Ver</button></form>'+
       '<datalist id="bsList">'+BOLSA_SUGG.map(([n,v])=>'<option value="'+v+'">'+esc(n)+'</option>').join('')+'</datalist>'+
       '<div class="acts" style="margin-top:8px"><button class="btn sm" data-b="fav">'+(B.favs.includes(B.symbol)?'Quitar de favoritos':'★ Añadir a favoritos')+'</button><a class="btn sm" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol='+encodeURIComponent(B.symbol)+'">Abrir en TradingView</a></div>'+
-      '<small style="display:block;margin-top:8px">Formato «MERCADO:SÍMBOLO». Sugerencias, sin verificar una a una: si alguna no carga, usa el buscador dentro del gráfico.</small></section>';
+      '<small style="display:block;margin-top:8px">Viendo: <b>'+esc(names[B.symbol]||B.symbol)+'</b> ('+esc(B.symbol)+'). Los símbolos sugeridos no están verificados uno a uno: si alguno no carga, escríbelo a mano o usa el buscador dentro del gráfico.</small></section>';
   }
   if(B.panel==='grafico'){
     h+='<section class="card"><span class="lbl">Ajustes del gráfico</span><div class="chips"><span class="muted" style="align-self:center">Intervalo</span>'+
@@ -666,7 +682,7 @@ function vBolsa(){
   if(B.panel==='mapa'){
     h+='<section class="card"><span class="lbl">Mapa de</span><div class="chips">'+[['SPX500','S&P 500'],['NASDAQ100','Nasdaq 100'],['DJDJI','Dow Jones'],['AllUSA','Todo EE. UU.']].map(([k,l])=>'<button type="button" class="chip" data-b="hm" data-k="'+k+'" aria-pressed="'+(B.hm===k)+'">'+l+'</button>').join('')+'</div></section>';
   }
-  h+='<section class="card" style="padding:8px"><div id="bsBox" style="min-height:420px"></div><p id="bsMsg" class="muted" style="margin:8px 8px 4px"></p></section>'+
+  h+='<section class="card" style="padding:0;overflow:hidden"><div id="bsBox" style="width:100%"></div><p id="bsMsg" class="muted" style="margin:0;padding:0 14px"></p></section>'+
      '<section class="card"><span class="lbl">Cinta de favoritos</span><div id="bsTape" style="min-height:70px"></div></section>'+
      '<section class="card"><small>Datos y gráficos de TradingView, incrustados. Pueden ir con retraso o solo al cierre según el mercado, y necesitan conexión: sin internet verás el hueco vacío. No es asesoramiento ni sustituye a tu broker. Tus cuentas, importes y movimientos no se envían a nadie: solo se cargan los símbolos que eliges. Tus favoritos se guardan en este dispositivo.</small></section>';
   return h;
@@ -687,7 +703,7 @@ function mountBolsa(){
   if(tape&&tick.length)tvWidget(tape,'ticker-tape',{symbols:tick,displayMode:'adaptive',showSymbolLogo:false},70);else if(tape)tape.innerHTML='<p class="muted">Añade valores a favoritos para verlos aquí.</p>';
   const sy=B.symbol;
   switch(B.panel){
-    case'grafico':tvWidget(host,'advanced-chart',{autosize:true,symbol:sy,interval:B.interval,timezone:'Europe/Madrid',style:B.style,allow_symbol_change:true,hide_side_toolbar:false,save_image:false,support_host:'https://www.tradingview.com'},520);break;
+    case'grafico':tvWidget(host,'advanced-chart',{autosize:true,symbol:sy,interval:B.interval,timezone:'Europe/Madrid',style:B.style,allow_symbol_change:true,hide_side_toolbar:false,save_image:false,support_host:'https://www.tradingview.com'},Math.max(520,Math.round(window.innerHeight*0.8)));break;
     case'mercados':tvWidget(host,'market-overview',{dateRange:'1D',showChart:true,showSymbolLogo:false,showFloatingTooltip:false,tabs:[
       {title:'Índices',symbols:[{s:'BME_DLY:IBC',d:'IBEX 35'},{s:'SP:SPX',d:'S&P 500'},{s:'NASDAQ:NDX',d:'Nasdaq 100'},{s:'XETR:DAX',d:'DAX'},{s:'TVC:UKX',d:'FTSE 100'}]},
       {title:'España',symbols:[{s:'BME:SAN',d:'Santander'},{s:'BME:BBVA',d:'BBVA'},{s:'BME:ITX',d:'Inditex'},{s:'BME:IBE',d:'Iberdrola'},{s:'BME:TEF',d:'Telefónica'}]},
@@ -712,6 +728,7 @@ document.addEventListener('click',e=>{
   const B=bolsa(),k=el.dataset.k;
   switch(el.dataset.b){
     case'panel':B.panel=k;break;
+    case'grp':B.grp=k;break;
     case'sym':B.symbol=k;break;
     case'int':B.interval=k;break;
     case'sty':B.style=k;break;
@@ -731,8 +748,9 @@ document.addEventListener('submit',e=>{
 function render(){
   const app=$('#app');
   if(!S.started){app.innerHTML=welcome();$('#nav').hidden=true;$('#fab').hidden=true;return}
-  $('#nav').hidden=false;$('#fab').hidden=(view==='mas');
+  $('#nav').hidden=false;$('#fab').hidden=(view==='mas'||view==='bolsa');
   app.innerHTML=({resumen:vResumen,movs:vMovs,cuentas:vCuentas,bolsa:vBolsa,plan:vPlan,mas:vMas})[view]();
+  app.classList.toggle('wide',view==='bolsa');
   if(view==='bolsa')mountBolsa();
   document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.v===view)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
 }
