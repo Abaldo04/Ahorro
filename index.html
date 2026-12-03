@@ -40,6 +40,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 .wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .wrap.wide{max-width:1100px}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 14px;align-items:baseline;font-size:14px}
+.cmp .h{color:var(--muted);font-size:12px}.cmp .r{text-align:right}.cmp small{color:var(--muted);font-size:11px}
 .num{font-family:var(--font-head);font-variant-numeric:tabular-nums}
 .lbl{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .muted{color:var(--muted)}
@@ -237,13 +239,14 @@ function normalize(d){
   const dt=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)?x:todayStr();
   return{v:1,started:true,example:!!d.example,
     accounts:d.accounts.map(a=>({id:String(a.id),name:String(a.name||'Cuenta'),type:TYPES[a.type]?a.type:'banco',open:num(a.open),since:dt(a.since)})),
-    debts:d.debts.map(a=>({id:String(a.id),name:String(a.name||'Deuda'),open:num(a.open),since:dt(a.since)})),
+    debts:d.debts.map(a=>({id:String(a.id),name:String(a.name||'Deuda'),open:num(a.open),since:dt(a.since),rate:Math.max(0,Number(a.rate)||0),pay:Math.max(0,num(a.pay))})),
     tx:d.tx.map(t=>({id:String(t.id),ts:Number(t.ts)||0,date:dt(t.date),type:TX_TYPES.includes(t.type)?t.type:'gasto',
       amount:num(t.amount),acc:String(t.acc||''),to:t.to?String(t.to):undefined,debt:t.debt?String(t.debt):undefined,
       cat:String(t.cat||''),note:String(t.note||''),rec:t.rec?String(t.rec):undefined})),
     budgets:(d.budgets&&typeof d.budgets==='object'&&!Array.isArray(d.budgets))?Object.fromEntries(Object.entries(d.budgets).map(([k,v])=>[String(k),num(v)]).filter(([k,v])=>v>0)):{},
     goals:(Array.isArray(d.goals)?d.goals:[]).map(g=>({id:String(g.id),name:String(g.name||'Objetivo'),target:num(g.target),since:dt(g.since),deadline:/^\d{4}-\d{2}-\d{2}$/.test(g.deadline)?g.deadline:'',contribs:(Array.isArray(g.contribs)?g.contribs:[]).map(c=>({date:dt(c.date),amount:num(c.amount)}))})),
     recurring:(Array.isArray(d.recurring)?d.recurring:[]).map(r=>({id:String(r.id),type:r.type==='ingreso'?'ingreso':'gasto',amount:num(r.amount),acc:String(r.acc||''),cat:String(r.cat||''),note:String(r.note||''),day:Math.min(28,Math.max(1,parseInt(r.day)||1)),start:/^\d{4}-\d{2}$/.test(r.start)?r.start:monthKey(todayStr()),last:/^\d{4}-\d{2}$/.test(r.last)?r.last:''})),
+    positions:(Array.isArray(d.positions)?d.positions:[]).map(p=>({id:String(p.id),name:String(p.name||'Posición'),sym:/^[A-Z0-9_.\-!&]{1,24}:[A-Z0-9_.\-!&]{1,24}$/.test(String(p.sym||''))?String(p.sym):'',units:Math.max(0,Number(p.units)||0),cost:Math.max(0,num(p.cost)),price:Math.max(0,Number(p.price)||0),pdate:dt(p.pdate)})),
     bolsa:normBolsa(d.bolsa),
     lastBackup:/^\d{4}-\d{2}-\d{2}$/.test(d.lastBackup)?d.lastBackup:''};
 }
@@ -571,18 +574,114 @@ function vCuentas(){
     });
   });
   h+='<button class="btn block" data-a="addAcc">+ Añadir cuenta</button>';
+  h+=vCartera();
   const dt=sum(snap.debt);
   h+='<div class="sec" style="margin-top:14px"><span class="lbl">Deudas</span><span class="num muted">'+esc(money(dt))+'</span></div>';
   if(!S.debts.length)h+='<div class="acc"><span class="muted">No tienes deudas registradas.</span></div>';
   S.debts.forEach(d=>{
     const rest=snap.debt[d.id],paid=Math.max(0,d.open-rest),pc=d.open>0?Math.min(100,paid/d.open*100):0;
-    h+='<div class="acc"><div class="ah"><div><b>'+esc(d.name)+'</b><small>Pagado '+esc(money(paid))+' de '+esc(money(d.open))+'</small></div><span class="num neg"><b>'+esc(money(rest))+'</b></span></div><div class="track pg"><i style="width:'+pc.toFixed(1)+'%"></i></div>'+
+    h+='<div class="acc"><div class="ah"><div><b>'+esc(d.name)+'</b><small>Pagado '+esc(money(paid))+' de '+esc(money(d.open))+'</small>'+(d.rate||d.pay?'<small>'+(d.rate?'TIN '+String(d.rate).replace('.',',')+' %':'')+(d.rate&&d.pay?' · ':'')+(d.pay?'cuota '+esc(money(d.pay))+'/mes':'')+'</small>':'')+'</div><span class="num neg"><b>'+esc(money(rest))+'</b></span></div><div class="track pg"><i style="width:'+pc.toFixed(1)+'%"></i></div>'+
     (confirmKey==='debt:'+d.id?'<div class="confirm">Se borrará la deuda «'+esc(d.name)+'». Los pagos ya hechos pasan a contar como gastos.<div class="acts"><button class="btn danger sm" data-a="doDel" data-k="debt:'+d.id+'">Sí, borrar</button><button class="btn sm" data-a="cancel">Cancelar</button></div></div>':
-    '<div class="acts"><button class="btn sm" data-a="pagar" data-id="'+d.id+'">Registrar pago</button><button class="lnk dng" data-a="askDel" data-k="debt:'+d.id+'">Eliminar</button></div>')+'</div>';
+    '<div class="acts"><button class="btn sm" data-a="pagar" data-id="'+d.id+'">Registrar pago</button><button class="btn sm" data-a="terms" data-id="'+d.id+'">Condiciones</button><button class="lnk dng" data-a="askDel" data-k="debt:'+d.id+'">Eliminar</button></div>')+'</div>';
   });
   h+='<button class="btn block" data-a="addDebt">+ Añadir deuda</button>';
   return h;
 }
+
+/* ---------- cartera de inversiones (informativa: no toca tus cuentas) ---------- */
+const POS=()=>S.positions||(S.positions=[]);
+const parseNum=s=>{s=String(s==null?'':s).trim().replace(/\s|€|%/g,'');if(!s)return null;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=Number(s);return Number.isFinite(n)?n:null};
+const fmtPct=n=>(n>0?'+':'')+n.toFixed(1).replace('.',',')+' %';
+const fmtNum=(n,d)=>n.toLocaleString('es-ES',{maximumFractionDigits:d});
+const fmtP=n=>n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:4});
+function posInfo(p){const val=p.units*p.price,pl=val-p.cost;return{val,pl,pc:p.cost>0?pl/p.cost*100:0}}
+function vCartera(){
+  const ps=POS();let tv=0,tc=0;ps.forEach(p=>{tv+=p.units*p.price;tc+=p.cost});
+  let h='<div class="sec" style="margin-top:14px"><span class="lbl">Cartera de inversiones</span><span class="num muted">'+esc(money(tv))+'</span></div>';
+  if(!ps.length)h+='<div class="acc"><span class="muted">Apunta tus fondos, acciones o ETF y verás cuánto llevas ganado o perdido en cada uno. Es solo informativo: no cambia el saldo de tus cuentas.</span></div>';
+  else{
+    const pl=tv-tc,pc=tc>0?pl/tc*100:0;
+    h+='<div class="acc"><div class="split"><div><span class="lbl">Valor</span><b class="num">'+esc(money(tv))+'</b></div><div><span class="lbl">Invertido</span><b class="num">'+esc(money(tc))+'</b></div><div><span class="lbl">Resultado</span><b class="num '+(pl>=0?'pos':'neg')+'">'+(pl>0?'+':'')+esc(money(pl))+'</b><small>'+fmtPct(pc)+'</small></div></div></div>';
+  }
+  ps.forEach(p=>{
+    const i=posInfo(p),old=daysSince(p.pdate)>7,key='pos:'+p.id;
+    h+='<div class="acc"><div class="ah"><div><b>'+esc(p.name)+'</b><small>'+esc(fmtNum(p.units,6))+' uds · '+esc(fmtP(p.price))+' € el '+esc(dayLabel(p.pdate))+(old?' ⚠ precio con '+daysSince(p.pdate)+' días':'')+'</small></div><span class="num"><b>'+esc(money(i.val))+'</b><small class="'+(i.pl>=0?'pos':'neg')+'" style="display:block;text-align:right">'+(i.pl>0?'+':'')+esc(money(i.pl))+' · '+fmtPct(i.pc)+'</small></span></div>'+
+    (confirmKey===key?'<div class="confirm">¿Quitar «'+esc(p.name)+'» de la cartera? Tus cuentas no cambian.<div class="acts"><button class="btn danger sm" data-a="doDel" data-k="'+key+'">Sí, quitar</button><button class="btn sm" data-a="cancel">Cancelar</button></div></div>':
+    '<div class="acts"><button class="btn sm" data-a="precio" data-id="'+p.id+'">Actualizar precio</button><button class="btn sm" data-a="editPos" data-id="'+p.id+'">Editar</button>'+(p.sym?'<button class="btn sm" data-a="verPos" data-id="'+p.id+'">Ver gráfico</button>':'')+'<button class="lnk dng" data-a="askDel" data-k="'+key+'">Quitar</button></div>')+'</div>';
+  });
+  return h+'<button class="btn block" data-a="addPos">+ Añadir posición</button><small class="muted" style="display:block;margin-top:6px">El precio lo actualizas tú a mano (o mira el gráfico en Bolsa). «Invertido» es lo que has puesto en total, con comisiones.</small>';
+}
+
+/* ---------- comparativa por categorías ---------- */
+let cmp={mode:'mes',type:'gasto',month:monthKey(todayStr()),year:todayStr().slice(0,4)};
+function catSums(type,prefix){const o={};S.tx.forEach(t=>{if(t.type===type&&t.date.startsWith(prefix)){const c=t.cat||'Sin categoría';o[c]=r2((o[c]||0)+t.amount)}});return o}
+function vComparativa(){
+  const curM=monthKey(todayStr()),curY=todayStr().slice(0,4),G=cmp.type==='gasto',up=G?'neg':'pos',dn=G?'pos':'neg';
+  const chip=(a,k,l,on)=>'<button type="button" class="chip" data-a="'+a+'" data-k="'+k+'" aria-pressed="'+on+'">'+l+'</button>';
+  let h='<div class="sec" style="margin-top:14px"><span class="lbl">Comparativa por categorías</span></div><div class="acc"><div class="chips">'+chip('cmpMode','mes','Mes',cmp.mode==='mes')+chip('cmpMode','ano','Año',cmp.mode==='ano')+chip('cmpType','gasto','Gastos',G)+chip('cmpType','ingreso','Ingresos',!G)+'</div>';
+  const nav=(label,atEnd)=>'<div class="mnav" style="margin:10px 0"><button class="ib" data-a="cmpPrev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><h2 style="font-size:16px">'+esc(label)+'</h2><button class="ib" data-a="cmpNext" aria-label="Siguiente"'+(atEnd?' disabled':'')+'><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>';
+  if(cmp.mode==='mes'){
+    const prev=addMonths(cmp.month,-1),a=catSums(cmp.type,cmp.month),b=catSums(cmp.type,prev);
+    const cats=[...new Set([...Object.keys(a),...Object.keys(b)])].sort((x,y)=>(a[y]||0)-(a[x]||0)||(b[y]||0)-(b[x]||0));
+    const ta=sum(a),tb=sum(b);
+    h+=nav(cap(monthName(cmp.month,{month:'long',year:'numeric'})),cmp.month>=curM);
+    if(!cats.length)h+='<span class="muted">Sin '+(G?'gastos':'ingresos')+' en estos dos meses.</span>';
+    else{
+      h+='<div class="cmp"><span class="h">Categoría</span><span class="h r">'+esc(cap(monthName(cmp.month,{month:'short'})))+'</span><span class="h r">vs '+esc(monthName(prev,{month:'short'}))+'</span>';
+      cats.forEach(c=>{const x=a[c]||0,y=b[c]||0,d=x-y;h+='<span>'+esc(catIcon(c)+' '+c)+'</span><span class="r num">'+esc(money(x))+'</span><span class="r num '+(d>0?up:d<0?dn:'muted')+'">'+(y>0||x>0?(d>0?'+':d<0?'−':'')+esc(money(Math.abs(d))):'')+(y>0&&d!==0?'<small style="display:block">'+fmtPct(d/y*100)+'</small>':(y===0&&x>0?'<small style="display:block">nuevo</small>':''))+'</span>'});
+      const d=ta-tb;h+='<b>Total</b><b class="r num">'+esc(money(ta))+'</b><b class="r num '+(d>0?up:d<0?dn:'muted')+'">'+(d>0?'+':d<0?'−':'')+esc(money(Math.abs(d)))+'</b></div>';
+    }
+  }else{
+    const a=catSums(cmp.type,cmp.year),ta=sum(a),meses=cmp.year===curY?Number(todayStr().slice(5,7)):12;
+    h+=nav(cmp.year,cmp.year>=curY);
+    const cats=Object.keys(a).sort((x,y)=>a[y]-a[x]);
+    if(!cats.length)h+='<span class="muted">Sin '+(G?'gastos':'ingresos')+' en '+esc(cmp.year)+'.</span>';
+    else{
+      h+='<div class="cmp"><span class="h">Categoría</span><span class="h r">Total</span><span class="h r">Media/mes</span>';
+      cats.forEach(c=>{h+='<span>'+esc(catIcon(c)+' '+c)+'<small style="display:block">'+Math.round(a[c]/ta*100)+' % del total</small></span><span class="r num">'+esc(money(a[c]))+'</span><span class="r num muted">'+esc(money(a[c]/meses))+'</span>'});
+      h+='<b>Total</b><b class="r num">'+esc(money(ta))+'</b><b class="r num muted">'+esc(money(ta/meses))+'</b></div>';
+    }
+    let rows='',any=false;
+    for(let m=1;m<=(cmp.year===curY?meses:12);m++){const k=cmp.year+'-'+pad(m),ing=sum(catSums('ingreso',k)),gas=sum(catSums('gasto',k));if(!ing&&!gas)continue;any=true;rows+='<span>'+esc(cap(monthName(k,{month:'long'})))+'</span><span class="r num">'+esc(money(ing))+'</span><span class="r num">'+esc(money(gas))+'</span><span class="r num '+(ing-gas>=0?'pos':'neg')+'">'+(ing-gas>0?'+':ing-gas<0?'−':'')+esc(money(Math.abs(ing-gas)))+'</span>'}
+    if(any)h+='<span class="lbl" style="display:block;margin:14px 0 6px">Mes a mes</span><div class="cmp" style="grid-template-columns:minmax(0,1fr) auto auto auto"><span class="h">Mes</span><span class="h r">Ingresos</span><span class="h r">Gastos</span><span class="h r">Resultado</span>'+rows+'</div>';
+  }
+  return h+'<small class="muted" style="display:block;margin-top:8px">Solo cuentan los gastos e ingresos apuntados; traspasos, pagos de deuda y ajustes de saldo no entran.</small></div>';
+}
+
+/* ---------- simulador de deudas ---------- */
+let sim={id:'',extra:''};
+function simulate(bal,rate,pay){
+  const r=rate/1200;let b=bal,int=0,m=0;
+  if(pay<=b*r+0.005&&pay<b+b*r)return{never:true};
+  while(b>0.005&&m<1200){const i=b*r,p=Math.min(pay,b+i);b=b+i-p;int+=i;m++}
+  return{months:m,interest:r2(int),never:b>0.005};
+}
+const spanTxt=m=>{const y=Math.floor(m/12),r=m%12;return (y?y+(y===1?' año':' años'):'')+(y&&r?' y ':'')+(r||!y?r+(r===1?' mes':' meses'):'')};
+function simHTML(d){
+  const rest=snapshot().debt[d.id];if(!(rest>0))return '<span class="muted">Esta deuda ya está pagada.</span>';
+  if(!d.pay)return '<span class="muted">Falta la cuota mensual. Pulsa «Poner condiciones» para indicar TIN y cuota.</span>';
+  const ex=Math.max(0,parseNum(sim.extra)||0),cur=monthKey(todayStr());
+  const a=simulate(rest,d.rate||0,d.pay);
+  if(a.never)return '<span class="neg">Con esta cuota no se acaba nunca: no cubre ni los intereses de cada mes.</span>';
+  let h='<div class="split" style="grid-template-columns:1fr 1fr"><div><span class="lbl">Debes</span><b class="num">'+esc(money(rest))+'</b></div><div><span class="lbl">Cuota</span><b class="num">'+esc(money(d.pay))+'</b></div></div>'+
+    '<p style="margin:10px 0 2px"><b>Con tu cuota:</b> terminas en '+spanTxt(a.months)+' ('+esc(cap(monthName(addMonths(cur,a.months),{month:'long',year:'numeric'})))+') y pagas <b>'+esc(money(a.interest))+'</b> de intereses.</p>';
+  if(ex>0){const b=simulate(rest,d.rate||0,d.pay+ex);h+='<p style="margin:6px 0 0"><b>Con +'+esc(money(ex))+' al mes:</b> terminas en '+spanTxt(b.months)+' y pagas <b>'+esc(money(b.interest))+'</b> de intereses. '+(a.months>b.months||a.interest>b.interest?'Ahorras <b class="pos">'+esc(spanTxt(a.months-b.months)||'0 meses')+'</b> y <b class="pos">'+esc(money(a.interest-b.interest))+'</b>.':'')+'</p>'}
+  return h;
+}
+function vSimulador(){
+  const ds=S.debts.filter(d=>snapshot().debt[d.id]>0);
+  let h='<div class="sec" style="margin-top:14px"><span class="lbl">Simulador de deudas</span></div>';
+  if(!ds.length)return h+'<div class="acc"><span class="muted">Cuando tengas una deuda pendiente podrás ver aquí cuándo la terminas y cuánto ahorras pagando de más.</span></div>';
+  if(!ds.some(d=>d.id===sim.id))sim.id=ds[0].id;
+  const d=ds.find(x=>x.id===sim.id);
+  h+='<div class="acc">'+(ds.length>1?'<div class="chips" style="margin-bottom:10px">'+ds.map(x=>'<button type="button" class="chip" data-a="simDebt" data-k="'+x.id+'" aria-pressed="'+(x.id===sim.id)+'">'+esc(x.name)+'</button>').join('')+'</div>':'<b>'+esc(d.name)+'</b>')+
+    '<p class="muted" style="margin:4px 0">'+(d.rate?'TIN '+String(d.rate).replace('.',',')+' %':'Sin interés indicado (se supone 0 %)')+' · '+(d.pay?'cuota '+esc(money(d.pay))+'/mes':'sin cuota')+'</p>'+
+    '<label class="fld"><span>Pago extra al mes (opcional)</span><input id="sim-extra" inputmode="decimal" autocomplete="off" placeholder="0,00" value="'+esc(sim.extra)+'"></label>'+
+    '<div id="simOut" style="margin-top:8px">'+simHTML(d)+'</div><div class="acts" style="margin-top:8px"><button class="btn sm" data-a="terms" data-id="'+d.id+'">Poner condiciones</button></div>'+
+    '<small class="muted" style="display:block;margin-top:8px">Simulación simple: cuota fija, interés mensual = TIN ÷ 12, sin comisiones ni cambios de tipo. Tu banco puede calcular distinto; úsalo como orientación.</small></div>';
+  return h;
+}
+
 function vPlan(){
   const cur=monthKey(todayStr());let o=banner();
   o+='<h2 style="font-size:22px;margin-top:4px">Plan</h2>';
@@ -615,6 +714,7 @@ function vPlan(){
     '<div class="acts"><button class="lnk dng" data-a="askDel" data-k="'+key+'">Quitar</button></div>')+'</div>';
   });
   o+='<button class="btn block" data-a="addRec">+ Añadir gasto o ingreso fijo</button>';
+  o+=vComparativa()+vSimulador();
   return o;
 }
 function vMas(){
@@ -780,6 +880,29 @@ function sheetBody(){
     fld('Lo que debes ahora','<input id="f-amount" inputmode="decimal" placeholder="0,00" autocomplete="off">')+
     '<p class="err" id="f-err" role="alert"></p><div class="actions">'+close+'<button class="btn primary">Añadir</button></div></form>';
   }
+  if(m==='pos'){
+    const p=sheet.posId?POS().find(x=>x.id===sheet.posId):null;
+    return '<h2>'+(p?'Editar posición':'Nueva posición')+'</h2><form id="f" class="f">'+
+    fld('Nombre','<input id="f-name" autocomplete="off" placeholder="Ej. Fondo indexado mundial" value="'+esc(p?p.name:'')+'">')+
+    fld('Símbolo para el gráfico (opcional)','<input id="f-sym" autocomplete="off" autocapitalize="characters" placeholder="MERCADO:SÍMBOLO, p. ej. BME:SAN" value="'+esc(p?p.sym:'')+'">')+
+    fld('Participaciones o acciones','<input id="f-units" inputmode="decimal" autocomplete="off" placeholder="0" value="'+esc(p?String(p.units).replace('.',','):'')+'">')+
+    fld('Invertido en total (€)','<input id="f-amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="'+esc(p?String(p.cost).replace('.',','):'')+'">')+
+    fld('Precio actual por unidad (€)','<input id="f-price" inputmode="decimal" autocomplete="off" placeholder="0,00" value="'+esc(p?String(p.price).replace('.',','):'')+'">')+
+    '<p class="err" id="f-err" role="alert"></p><div class="actions">'+close+'<button class="btn primary">Guardar</button></div></form>';
+  }
+  if(m==='precio'){
+    const p=POS().find(x=>x.id===sheet.posId);if(!p)return '<p>Posición no encontrada.</p>';
+    return '<h2>Actualizar precio</h2><p class="muted" style="margin:0">'+esc(p.name)+' · ahora '+esc(fmtP(p.price))+' € ('+esc(dayLabel(p.pdate))+').</p><form id="f" class="f">'+
+    fld('Precio actual por unidad (€)','<input id="f-price" class="amount" inputmode="decimal" autocomplete="off" value="'+esc(String(p.price).replace('.',','))+'">')+
+    '<p class="err" id="f-err" role="alert"></p><div class="actions">'+close+'<button class="btn primary">Guardar</button></div></form>';
+  }
+  if(m==='terms'){
+    const d=S.debts.find(x=>x.id===sheet.debtId);if(!d)return '<p>Deuda no encontrada.</p>';
+    return '<h2>Condiciones de «'+esc(d.name)+'»</h2><p class="muted" style="margin:0">Sirven para el simulador. Los encuentras en el contrato o en la app de tu banco.</p><form id="f" class="f">'+
+    fld('Interés anual (TIN, %)','<input id="f-rate" inputmode="decimal" autocomplete="off" placeholder="0" value="'+esc(d.rate?String(d.rate).replace('.',','):'')+'">')+
+    fld('Cuota mensual (€)','<input id="f-amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="'+esc(d.pay?String(d.pay).replace('.',','):'')+'">')+
+    '<p class="err" id="f-err" role="alert"></p><div class="actions">'+close+'<button class="btn primary">Guardar</button></div></form>';
+  }
   if(m==='presup'){
     const used=[...new Set(S.tx.filter(t=>t.type==='gasto'&&t.cat).map(t=>t.cat))];
     const all=[...new Set([...CATS_G,...Object.keys(S.budgets)])];
@@ -871,6 +994,26 @@ function submitSheet(){
     const name=g('name').trim();if(!name)return err('Escribe un nombre para la deuda.');
     const amt=parseAmount(g('amount'));if(amt===null||amt<=0)return err('Escribe cuánto debes, con un importe mayor que cero.');
     S.debts.push({id:uid(),name,open:amt,since:today});
+  }else if(m==='pos'){
+    const name=g('name').trim();if(!name)return err('Escribe un nombre.');
+    const sym=g('sym').trim().toUpperCase().replace(/\s+/g,'');if(sym&&!/^[A-Z0-9_.\-!&]{1,24}:[A-Z0-9_.\-!&]{1,24}$/.test(sym))return err('El símbolo debe tener el formato MERCADO:SÍMBOLO, o déjalo vacío.');
+    const units=parseNum(g('units')),cost=parseNum(g('amount')),price=parseNum(g('price'));
+    if(units===null||units<=0)return err('Escribe cuántas participaciones o acciones tienes.');
+    if(cost===null||cost<0)return err('«Invertido en total» no es un número válido.');
+    if(price===null||price<0)return err('El precio actual no es un número válido.');
+    const old=sheet.posId?POS().find(x=>x.id===sheet.posId):null;
+    if(old){old.name=name;old.sym=sym;old.units=units;old.cost=r2(cost);if(old.price!==price)old.pdate=today;old.price=price}
+    else POS().push({id:uid(),name,sym,units,cost:r2(cost),price,pdate:today});
+  }else if(m==='precio'){
+    const p=POS().find(x=>x.id===sheet.posId);if(!p)return err('Posición no encontrada.');
+    const price=parseNum(g('price'));if(price===null||price<0)return err('El precio no es un número válido.');
+    p.price=price;p.pdate=today;
+  }else if(m==='terms'){
+    const d=S.debts.find(x=>x.id===sheet.debtId);if(!d)return err('Deuda no encontrada.');
+    const rate=g('rate').trim()===''?0:parseNum(g('rate')),pay=g('amount').trim()===''?0:parseAmount(g('amount'));
+    if(rate===null||rate<0||rate>100)return err('El interés debe estar entre 0 y 100.');
+    if(pay===null||pay<0)return err('La cuota no es un número válido.');
+    d.rate=rate;d.pay=pay;
   }else if(m==='presup'){
     const c=g('cat').trim();if(!c)return err('Elige o escribe una categoría.');
     const am=parseAmount(g('amount'));if(am===null||am<=0)return err('Escribe un límite mayor que cero.');
@@ -966,6 +1109,7 @@ function delByKey(k){
   if(k==='wipe'){S=emptyState();try{localStorage.removeItem(KEY)}catch(e){}view='resumen';render();return}
   if(kind==='bud')delete S.budgets[decodeURIComponent(id)];
   else if(kind==='goal')S.goals=S.goals.filter(x=>x.id!==id);
+  else if(kind==='pos')S.positions=(S.positions||[]).filter(x=>x.id!==id);
   else if(kind==='rec')S.recurring=S.recurring.filter(x=>x.id!==id);
   else if(kind==='tx')S.tx=S.tx.filter(t=>t.id!==id);
   else if(kind==='acc'){S.accounts=S.accounts.filter(a=>a.id!==id);S.tx=S.tx.filter(t=>t.acc!==id&&t.to!==id);S.recurring=S.recurring.filter(r=>r.acc!==id)}
@@ -989,6 +1133,16 @@ const H={
   clearF:()=>{q='';fAcc='';fCat='';fFrom='';fTo='';render()},
   addBud:()=>{sheet={mode:'presup',vals:{}};renderSheet()},
   editBud:el=>{const c=el.dataset.c;sheet={mode:'presup',edit:true,vals:{cat:c,amount:String(S.budgets[c]).replace('.',',')}};renderSheet()},
+  addPos:()=>{sheet={mode:'pos'};renderSheet()},
+  editPos:el=>{sheet={mode:'pos',posId:el.dataset.id};renderSheet()},
+  precio:el=>{sheet={mode:'precio',posId:el.dataset.id};renderSheet()},
+  verPos:el=>{const p=POS().find(x=>x.id===el.dataset.id);if(!p||!p.sym)return;const B=bolsa();B.symbol=p.sym;B.panel='grafico';save();view='bolsa';render();window.scrollTo(0,0)},
+  terms:el=>{sheet={mode:'terms',debtId:el.dataset.id};renderSheet()},
+  cmpMode:el=>{cmp.mode=el.dataset.k;render()},
+  cmpType:el=>{cmp.type=el.dataset.k;render()},
+  cmpPrev:()=>{if(cmp.mode==='mes')cmp.month=addMonths(cmp.month,-1);else cmp.year=String(Number(cmp.year)-1);render()},
+  cmpNext:()=>{if(cmp.mode==='mes'){if(cmp.month<monthKey(todayStr()))cmp.month=addMonths(cmp.month,1)}else if(cmp.year<todayStr().slice(0,4))cmp.year=String(Number(cmp.year)+1);render()},
+  simDebt:el=>{sim.id=el.dataset.k;render()},
   addGoal:()=>{sheet={mode:'meta'};renderSheet()},
   aportar:el=>{sheet={mode:'aporte',goalId:el.dataset.id,sign:1};renderSheet()},
   retirar:el=>{sheet={mode:'aporte',goalId:el.dataset.id,sign:-1};renderSheet()},
@@ -1055,6 +1209,10 @@ document.addEventListener('change',e=>{
   else if(id==='fl-cat'){fCat=e.target.value;render()}
   else if(id==='fl-from'){fFrom=e.target.value;render()}
   else if(id==='fl-to'){fTo=e.target.value;render()}
+});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='sim-extra')return;
+  sim.extra=e.target.value;const d=S.debts.find(x=>x.id===sim.id),o=$('#simOut');if(d&&o)o.innerHTML=simHTML(d);
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'){const n=applyRecurring();if(n){render();toast(n+(n===1?' movimiento fijo apuntado':' movimientos fijos apuntados'))}}
